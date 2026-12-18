@@ -817,7 +817,20 @@ export function reactivityPreset(mode = 'off', amount = 1) {
   if (!base) throw new Error('Unsupported reactivity preset');
   if (!Number.isFinite(amount) || amount < 0 || amount > 1) throw new Error('Reactivity amount must be 0–1');
   const scale = (value) => Math.round(value * amount * 1000) / 1000;
-  return {look: base.look, head: scale(base.head), torso: scale(base.torso), arm: scale(base.arm), expression: scale(base.expression)};
+  // Eyes keep the pad after a short line alive. Still omits the block entirely.
+  // Subtle blinks only; lively adds a soft saccade scaled with amount. Set
+  // saccade explicitly so omitting it does not pick up MUSIC_LIFE's 0.5 default.
+  const eyes = mode === 'lively'
+    ? {blinkRate: 16, saccade: scale(0.4), seed: 1}
+    : {blinkRate: 14, saccade: 0, seed: 1};
+  return {
+    look: base.look,
+    head: scale(base.head),
+    torso: scale(base.torso),
+    arm: scale(base.arm),
+    expression: scale(base.expression),
+    eyes,
+  };
 }
 
 const LOOKS = new Set(['off', 'camera', 'interest']);

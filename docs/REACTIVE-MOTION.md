@@ -24,9 +24,9 @@ No new dependency is added. Remotion stays under its own license, as the readme 
 
 In Performance, **Reactivity** defaults to **Still · gesture and idle**. That writes no `reactivity` block.
 
-- **Subtle** looks toward the camera, with light nods and a little arm follow-through.
-- **Lively** uses a stronger look, beat accents, and mouth tightening.
-- **Amount** scales the preset from 0 to 100%.
+- **Subtle** looks toward the camera, with light nods, a little arm follow-through, and a calm blink cadence (`blinkRate` 14, no saccade) so the pad after dialogue is not a frozen stare.
+- **Lively** uses a stronger look, beat accents, mouth tightening, the same blink path at rate 16, and a soft eye saccade (scaled with Amount).
+- **Amount** scales head, torso, arm, expression, and lively saccade from 0 to 100%. Blink rate stays fixed.
 
 A directed take adds a `point` beat when the camera pushes in. Wave-then-idle delays arm aim until the gesture clip has finished, so the point does not fight the wave. The head can still nod during the wave.
 
@@ -88,7 +88,7 @@ Evaluated `motion` also includes `aim` while a point is active: `direction` (uni
 
 ## Music close-ups
 
-These blocks are opt-in. An episode that does not set `music`, and whose performances do not set `groove`, `eyes`, `body`, or `face`, evaluates on the path above. Script Studio does not write them yet. There is still no audio decoder inside Remotion. Analyze the track offline and store frames.
+These blocks are opt-in. An episode that does not set `music`, and whose performances do not set `groove`, `eyes`, `body`, or `face`, evaluates on the path above. Script Studio's Subtle and Lively presets write a modest `eyes` block (blinks, and a soft saccade on Lively). Groove, breath, section mood, and idle mouth stay episode JSON for now. There is still no audio decoder inside Remotion. Analyze the track offline and store frames.
 
 `tests/fixtures/music-groove.json` is a 6 second, 152 BPM grid (half-time nods, groove then hook) with no dialogue. `npm run evaluate -- tests/fixtures/music-groove.json 47` prints one downbeat.
 
