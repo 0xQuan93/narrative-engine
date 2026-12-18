@@ -368,6 +368,7 @@ test('Script Studio still defaults to the clip and can opt into lively offsets',
   assert.equal(still.shots[0].performances[0].reactivity, undefined);
   assert.equal(lively.shots[0].performances[0].reactivity.look, 'camera');
   close(lively.shots[0].performances[0].reactivity.head, 0.39);
+  assert.deepEqual(lively.shots[0].performances[0].reactivity.eyes, {blinkRate: 16, saccade: 0.2, seed: 1});
   assert.equal(lively.shots[0].performances[0].reactivity.armDelayFrames, undefined);
   const stillFrame = compileEpisode(still)(90);
   const liveFrame = compileEpisode(lively)(90);
@@ -381,6 +382,7 @@ test('Script Studio still defaults to the clip and can opt into lively offsets',
     ...DEFAULT_SCRIPT_SETTINGS, text: 'one '.repeat(30).trim(), motion: 'idle', camera: 'directed', reactivity: 'subtle', revealWordIndex: 12,
     idleClip: 'imported',
   }});
+  assert.deepEqual(directed.shots[0].performances[0].reactivity.eyes, {blinkRate: 14, saccade: 0, seed: 1});
   const push = directed.dialogue.captions.flatMap((caption) => caption.words)[12].endFrame + 6;
   assert.equal(directed.shots[0].performances[0].reactivity.beats[0].frame, push);
   assert.equal(directed.shots[0].performances[0].reactivity.beats[0].kind, 'point');
@@ -388,4 +390,33 @@ test('Script Studio still defaults to the clip and can opt into lively offsets',
   assert.equal(atPush.actors[0].motion.beat, 'point');
   assert.ok(atPush.actors[0].pose.rightUpperArm);
   assert.equal(JSON.stringify(fixture), before);
+});
+
+test('Script Studio subtle and lively blink through the silent hold after a short line', () => {
+  const fixture = studioFixture();
+  const text = 'GM.';
+  const still = createScriptEpisode({
+    ...fixture,
+    settings: {...DEFAULT_SCRIPT_SETTINGS, text, motion: 'idle', camera: 'close', reactivity: 'off', idleClip: 'imported'},
+    minimumSeconds: 12,
+  });
+  const subtle = createScriptEpisode({
+    ...fixture,
+    settings: {...DEFAULT_SCRIPT_SETTINGS, text, motion: 'idle', camera: 'close', reactivity: 'subtle', idleClip: 'imported'},
+    minimumSeconds: 12,
+  });
+  const holdStart = still.dialogue.durationFrames;
+  assert.ok(holdStart < still.durationFrames - 30);
+  let stillPeak = 0;
+  let subtlePeak = 0;
+  for (let frame = holdStart; frame < still.durationFrames; frame += 1) {
+    stillPeak = Math.max(stillPeak, evaluateEpisodeAtFrame(still, frame).actors[0].expressions.blink ?? 0);
+    subtlePeak = Math.max(subtlePeak, evaluateEpisodeAtFrame(subtle, frame).actors[0].expressions.blink ?? 0);
+  }
+  assert.equal(stillPeak, 0);
+  assert.ok(subtlePeak > 0.9, `subtle hold blink ${subtlePeak}`);
+  assert.deepEqual(
+    evaluateEpisodeAtFrame(subtle, holdStart + 40).actors[0].expressions,
+    compileEpisode(subtle)(holdStart + 40).actors[0].expressions,
+  );
 });
