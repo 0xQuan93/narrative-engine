@@ -6,7 +6,7 @@ import {createScriptEpisode, DEFAULT_SCRIPT_SETTINGS, validateScriptSettings} fr
 import {studioFixture} from './script-project.test.mjs';
 import {canonicalExpressionName} from '../src/expression-names.mjs';
 import {
-  applyMeasuredAim, applyReactivity, boneLookEyeRotations, lookAngles, pointAimDirection, pointHandRotations,
+  applyMeasuredAim, applyReactivity, boneLookEyeRotations, eulerYXZ, lookAngles, pointAimDirection, pointHandRotations,
   quatYXZ, resolveExpressionWeights, rightArmHand, rotateVector, solveRightArm,
 } from '../src/reactive-motion.mjs';
 
@@ -369,6 +369,10 @@ test('Script Studio still defaults to the clip and can opt into lively offsets',
   assert.equal(lively.shots[0].performances[0].reactivity.look, 'camera');
   close(lively.shots[0].performances[0].reactivity.head, 0.39);
   assert.deepEqual(lively.shots[0].performances[0].reactivity.eyes, {blinkRate: 16, saccade: 0.2, seed: 1});
+  assert.deepEqual(lively.shots[0].performances[0].reactivity.body, {breath: 0.425, sway: 0.175, seed: 1});
+  assert.deepEqual(lively.shots[0].performances[0].reactivity.face, {
+    idleMouth: 0.018, breathMouth: true, mood: 'off', gestures: true,
+  });
   assert.equal(lively.shots[0].performances[0].reactivity.armDelayFrames, undefined);
   const stillFrame = compileEpisode(still)(90);
   const liveFrame = compileEpisode(lively)(90);
@@ -383,12 +387,17 @@ test('Script Studio still defaults to the clip and can opt into lively offsets',
     idleClip: 'imported',
   }});
   assert.deepEqual(directed.shots[0].performances[0].reactivity.eyes, {blinkRate: 14, saccade: 0, seed: 1});
+  assert.deepEqual(directed.shots[0].performances[0].reactivity.body, {breath: 0.55, sway: 0.18, seed: 1});
+  assert.deepEqual(directed.shots[0].performances[0].reactivity.face, {
+    idleMouth: 0.025, breathMouth: true, mood: 'off', gestures: true,
+  });
   const push = directed.dialogue.captions.flatMap((caption) => caption.words)[12].endFrame + 6;
   assert.equal(directed.shots[0].performances[0].reactivity.beats[0].frame, push);
   assert.equal(directed.shots[0].performances[0].reactivity.beats[0].kind, 'point');
   const atPush = compileEpisode(directed)(Math.min(push + 8, directed.durationFrames - 1));
   assert.equal(atPush.actors[0].motion.beat, 'point');
   assert.ok(atPush.actors[0].pose.rightUpperArm);
+  assert.ok((atPush.actors[0].expressions.surprised ?? 0) > 0.1, 'speech point face stays on with face.gestures');
   assert.equal(JSON.stringify(fixture), before);
 });
 
@@ -418,5 +427,50 @@ test('Script Studio subtle and lively blink through the silent hold after a shor
   assert.deepEqual(
     evaluateEpisodeAtFrame(subtle, holdStart + 40).actors[0].expressions,
     compileEpisode(subtle)(holdStart + 40).actors[0].expressions,
+  );
+});
+
+test('Script Studio subtle breathes and rests the mouth through the silent hold', () => {
+  const fixture = studioFixture();
+  const text = 'GM.';
+  const still = createScriptEpisode({
+    ...fixture,
+    settings: {...DEFAULT_SCRIPT_SETTINGS, text, motion: 'idle', camera: 'close', reactivity: 'off', idleClip: 'imported'},
+    minimumSeconds: 12,
+  });
+  const subtle = createScriptEpisode({
+    ...fixture,
+    settings: {...DEFAULT_SCRIPT_SETTINGS, text, motion: 'idle', camera: 'close', reactivity: 'subtle', idleClip: 'imported'},
+    minimumSeconds: 12,
+  });
+  const holdStart = still.dialogue.durationFrames;
+  assert.ok(holdStart < still.durationFrames - 60);
+  const cue = still.dialogue.mouthCues[0];
+  const speakingMouth = evaluateEpisodeAtFrame(subtle, cue.startFrame + 1).actors[0].expressions;
+  const bareSpeaking = evaluateEpisodeAtFrame(still, cue.startFrame + 1).actors[0].expressions;
+  assert.equal(speakingMouth.oh ?? 0, bareSpeaking.oh ?? 0);
+  assert.equal(speakingMouth.aa ?? 0, bareSpeaking.aa ?? 0);
+
+  let stillBreath = 0;
+  let subtleBreath = 0;
+  let subtleMouth = 0;
+  let chestDelta = 0;
+  for (let frame = holdStart; frame < still.durationFrames; frame += 1) {
+    const quiet = evaluateEpisodeAtFrame(still, frame).actors[0];
+    const live = evaluateEpisodeAtFrame(subtle, frame).actors[0];
+    stillBreath = Math.max(stillBreath, Math.abs(quiet.motion?.breath ?? 0));
+    subtleBreath = Math.max(subtleBreath, Math.abs(live.motion?.breath ?? 0));
+    subtleMouth = Math.max(subtleMouth, (live.expressions.oh ?? 0) + (live.expressions.aa ?? 0));
+    const quietPitch = quiet.pose.chest ? eulerYXZ(quiet.pose.chest.rotation).pitch : 0;
+    const livePitch = live.pose.chest ? eulerYXZ(live.pose.chest.rotation).pitch : 0;
+    chestDelta = Math.max(chestDelta, Math.abs(livePitch - quietPitch));
+  }
+  assert.equal(stillBreath, 0);
+  assert.ok(subtleBreath > 0.9, `subtle hold breath ${subtleBreath}`);
+  assert.ok(subtleMouth >= 0.015 && subtleMouth <= 0.12, `subtle hold mouth ${subtleMouth}`);
+  assert.ok(chestDelta > 0.005, `subtle chest breath delta ${chestDelta}`);
+  assert.deepEqual(
+    evaluateEpisodeAtFrame(subtle, holdStart + 45).actors[0].motion,
+    compileEpisode(subtle)(holdStart + 45).actors[0].motion,
   );
 });
