@@ -24,9 +24,9 @@ No new dependency is added. Remotion stays under its own license, as the readme 
 
 In Performance, **Reactivity** defaults to **Still · gesture and idle**. That writes no `reactivity` block.
 
-- **Subtle** looks toward the camera, with light nods, a little arm follow-through, and a calm blink cadence (`blinkRate` 14, no saccade) so the pad after dialogue is not a frozen stare.
-- **Lively** uses a stronger look, beat accents, mouth tightening, the same blink path at rate 16, and a soft eye saccade (scaled with Amount).
-- **Amount** scales head, torso, arm, expression, and lively saccade from 0 to 100%. Blink rate stays fixed.
+- **Subtle** looks toward the camera, with light nods, a little arm follow-through, a calm blink cadence (`blinkRate` 14, no saccade), soft chest breath, a light torso sway, and a resting mouth so the pad after dialogue is not a frozen stare.
+- **Lively** uses a stronger look, beat accents, mouth tightening, the same blink path at rate 16, a soft eye saccade (scaled with Amount), and a slightly stronger breath / sway / resting mouth.
+- **Amount** scales head, torso, arm, expression, lively saccade, breath, sway, and idle mouth from 0 to 100%. Blink rate stays fixed.
 
 A directed take adds a `point` beat when the camera pushes in. Wave-then-idle delays arm aim until the gesture clip has finished, so the point does not fight the wave. The head can still nod during the wave.
 
@@ -88,7 +88,7 @@ Evaluated `motion` also includes `aim` while a point is active: `direction` (uni
 
 ## Music close-ups
 
-These blocks are opt-in. An episode that does not set `music`, and whose performances do not set `groove`, `eyes`, `body`, or `face`, evaluates on the path above. Script Studio's Subtle and Lively presets write a modest `eyes` block (blinks, and a soft saccade on Lively). Groove, breath, section mood, and idle mouth stay episode JSON for now. There is still no audio decoder inside Remotion. Analyze the track offline and store frames.
+These blocks are opt-in. An episode that does not set `music`, and whose performances do not set `groove`, `eyes`, `body`, or `face`, evaluates on the path above. Script Studio's Subtle and Lively presets write a modest `eyes` block (blinks, and a soft saccade on Lively), a `body` block (breath and a light sway), and a `face` block (resting mouth with `mood: "off"` and `gestures: true` so speech nod / point / lean accents stay on). Groove nods and section mood stay episode JSON for now. There is still no audio decoder inside Remotion. Analyze the track offline and store frames.
 
 `tests/fixtures/music-groove.json` is a 6 second, 152 BPM grid (half-time nods, groove then hook) with no dialogue. `npm run evaluate -- tests/fixtures/music-groove.json 47` prints one downbeat.
 
@@ -206,7 +206,7 @@ This pass does not add a cut planner or a new Script Studio camera. For a music 
 
 ### What is still out of reach
 
-PoseLab’s Face AR / ARKit companion (MediaPipe, the 52 blendshapes, a LAN recorder) lives in PoseLab, not in this importer. This pass does not read a face take, does not drive brows or asymmetric smiles, and does not replace a recorded viseme track. There is no automatic shot list, no Rhubarb mouth import, no VRMA dance clip, and no Script Studio control for these blocks. Spring history longer than the window, scenery beyond `night-roof` plus a kick pulse, eye gain past the bone range map, and a camera that leads the eyes are still out.
+PoseLab’s Face AR / ARKit companion (MediaPipe, the 52 blendshapes, a LAN recorder) lives in PoseLab, not in this importer. This pass does not read a face take, does not drive brows or asymmetric smiles, and does not replace a recorded viseme track. There is no automatic shot list, no Rhubarb mouth import, no VRMA dance clip, and no Script Studio control for groove nods or section mood. Spring history longer than the window, scenery beyond `night-roof` plus a kick pulse, eye gain past the bone range map, and a camera that leads the eyes are still out.
 
 ## Check a Lively take locally
 
