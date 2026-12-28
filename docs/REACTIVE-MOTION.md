@@ -24,9 +24,9 @@ No new dependency is added. Remotion stays under its own license, as the readme 
 
 In Performance, **Reactivity** defaults to **Still · gesture and idle**. That writes no `reactivity` block.
 
-- **Subtle** looks toward the camera, with light nods, a little arm follow-through, a calm blink cadence (`blinkRate` 14, no saccade), soft chest breath, a light torso sway, and a resting mouth so the pad after dialogue is not a frozen stare.
-- **Lively** uses a stronger look, beat accents, mouth tightening, the same blink path at rate 16, a soft eye saccade (scaled with Amount), and a slightly stronger breath / sway / resting mouth.
-- **Amount** scales head, torso, arm, expression, lively saccade, breath, sway, and idle mouth from 0 to 100%. Blink rate stays fixed.
+- **Subtle** looks toward the camera, with light nods, a little arm follow-through, a calm blink cadence (`blinkRate` 14, no saccade), soft chest breath, a light torso sway, a resting mouth, and a modest speech `groove` block (`speech: true`, `division: "beat"`, no roll) so sentence-start nods use the asymmetric curve.
+- **Lively** uses a stronger look, beat accents, mouth tightening, the same blink path at rate 16, a soft eye saccade (scaled with Amount), a slightly stronger breath / sway / resting mouth, and a stronger speech groove amount.
+- **Amount** scales head, torso, arm, expression, lively saccade, breath, sway, idle mouth, and speech groove amount from 0 to 100%. Blink rate and groove `division` / `phaseFrames` stay fixed.
 
 A directed take adds a `point` beat when the camera pushes in. Wave-then-idle delays arm aim until the gesture clip has finished, so the point does not fight the wave. The head can still nod during the wave.
 
@@ -88,7 +88,7 @@ Evaluated `motion` also includes `aim` while a point is active: `direction` (uni
 
 ## Music close-ups
 
-These blocks are opt-in. An episode that does not set `music`, and whose performances do not set `groove`, `eyes`, `body`, or `face`, evaluates on the path above. Script Studio's Subtle and Lively presets write a modest `eyes` block (blinks, and a soft saccade on Lively), a `body` block (breath and a light sway), and a `face` block (resting mouth with `mood: "off"` and `gestures: true` so speech nod / point / lean accents stay on). Groove nods and section mood stay episode JSON for now. There is still no audio decoder inside Remotion. Analyze the track offline and store frames.
+These blocks are opt-in. An episode that does not set `music`, and whose performances do not set `groove`, `eyes`, `body`, or `face`, evaluates on the path above. Script Studio's Subtle and Lively presets write a modest `eyes` block (blinks, and a soft saccade on Lively), a `body` block (breath and a light sway), a `face` block (resting mouth with `mood: "off"` and `gestures: true` so speech nod / point / lean accents stay on), and a speech `groove` block that reshapes dialogue auto-nods without a music timeline (`speech: true`, `division: "beat"`). Imported music beats, half-time thinning, and section mood stay episode JSON for now. There is still no audio decoder inside Remotion. Analyze the track offline and store frames.
 
 `tests/fixtures/music-groove.json` is a 6 second, 152 BPM grid (half-time nods, groove then hook) with no dialogue. `npm run evaluate -- tests/fixtures/music-groove.json 47` prints one downbeat.
 
@@ -110,6 +110,8 @@ The mp3/wav path shells out to `scripts/extract-beats.py` (HPSS, percussive onse
 Nods use an asymmetric curve: the head lands on `beat + phaseFrames` (default one frame early), about 35% of the gap going down and the rest recovering, with a rebound past rest of about 14%. The neck reaches that bottom 2 frames earlier at 30 fps. The chest counters at about 20% of the head, one frame late. Shoulders take a 1° bounce. Roll alternates side each bar, from about 2° to 4° at mid-bar as `roll` goes from 0 to 1. It is a half-sine of the bar phase, so the lean is 0 on the downbeat and the slope matches into the next bar. A sign flip at the “1” is what used to pop the chest about 7° and the spine about 2.5° in a single frame. On an extreme close-up, a lower `roll` (about 0.2–0.4) keeps that sway inside the frame; the default stays 0.65. Downbeats are at least strength 0.85 before a seeded ±10% jitter. While `look` is `camera` or `interest`, the head nod stays within about 8°. With look off, the cap is about 12°.
 
 When `episode.music` has beats in the shot, those beats drive the groove and any explicit `beats` still add with the older symmetric pulse. Dialogue `autoBeats` are unchanged. With no music beats in the shot, groove reshapes nod-kind `beats` (default division `beat`, so a list you already thinned to half-time is not thinned again) and does not also play the sine. `intensityCues` scale those reshaped nods. They do not open the mouth on every hit.
+
+`speech: true` is the Script Studio variant for that no-music case. Each nod begins on its beat (plus `phaseFrames`, default 0), so a line at frame 0 starts from rest. The neck leads, the head follows 2 frames later at 30 fps, and the window is 1.5 times the beat's `duration` (10–48 frames). The face keeps the original nod accent. `roll` defaults to 0 and adds up to 2° only while a nod plays. Every output scales with `amount` and reaches zero at `amount: 0`. When the shot has music beats, those beats still drive the usual groove.
 
 ### `reactivity.eyes`
 
@@ -206,7 +208,7 @@ This pass does not add a cut planner or a new Script Studio camera. For a music 
 
 ### What is still out of reach
 
-PoseLab’s Face AR / ARKit companion (MediaPipe, the 52 blendshapes, a LAN recorder) lives in PoseLab, not in this importer. This pass does not read a face take, does not drive brows or asymmetric smiles, and does not replace a recorded viseme track. There is no automatic shot list, no Rhubarb mouth import, no VRMA dance clip, and no Script Studio control for groove nods or section mood. Spring history longer than the window, scenery beyond `night-roof` plus a kick pulse, eye gain past the bone range map, and a camera that leads the eyes are still out.
+PoseLab’s Face AR / ARKit companion (MediaPipe, the 52 blendshapes, a LAN recorder) lives in PoseLab, not in this importer. This pass does not read a face take, does not drive brows or asymmetric smiles, and does not replace a recorded viseme track. There is no automatic shot list, no Rhubarb mouth import, no VRMA dance clip, and no Script Studio control for imported music beats or section mood. Spring history longer than the window, scenery beyond `night-roof` plus a kick pulse, eye gain past the bone range map, and a camera that leads the eyes are still out.
 
 ## Check a Lively take locally
 

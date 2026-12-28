@@ -5,6 +5,7 @@ import {compileEpisode, evaluateEpisodeAtFrame, validateEpisode, EPISODE_SCHEMA}
 import {createScriptEpisode, DEFAULT_SCRIPT_SETTINGS, validateScriptSettings} from '../src/script-project.mjs';
 import {studioFixture} from './script-project.test.mjs';
 import {canonicalExpressionName} from '../src/expression-names.mjs';
+import {sampleGroove} from '../src/music.mjs';
 import {
   applyMeasuredAim, applyReactivity, boneLookEyeRotations, eulerYXZ, lookAngles, pointAimDirection, pointHandRotations,
   quatYXZ, resolveExpressionWeights, rightArmHand, rotateVector, solveRightArm,
@@ -373,6 +374,9 @@ test('Script Studio still defaults to the clip and can opt into lively offsets',
   assert.deepEqual(lively.shots[0].performances[0].reactivity.face, {
     idleMouth: 0.018, breathMouth: true, mood: 'off', gestures: true,
   });
+  assert.deepEqual(lively.shots[0].performances[0].reactivity.groove, {
+    speech: true, division: 'beat', amount: 0.375, phaseFrames: 0, roll: 0,
+  });
   assert.equal(lively.shots[0].performances[0].reactivity.armDelayFrames, undefined);
   const stillFrame = compileEpisode(still)(90);
   const liveFrame = compileEpisode(lively)(90);
@@ -390,6 +394,9 @@ test('Script Studio still defaults to the clip and can opt into lively offsets',
   assert.deepEqual(directed.shots[0].performances[0].reactivity.body, {breath: 0.55, sway: 0.18, seed: 1});
   assert.deepEqual(directed.shots[0].performances[0].reactivity.face, {
     idleMouth: 0.025, breathMouth: true, mood: 'off', gestures: true,
+  });
+  assert.deepEqual(directed.shots[0].performances[0].reactivity.groove, {
+    speech: true, division: 'beat', amount: 0.45, phaseFrames: 0, roll: 0,
   });
   const push = directed.dialogue.captions.flatMap((caption) => caption.words)[12].endFrame + 6;
   assert.equal(directed.shots[0].performances[0].reactivity.beats[0].frame, push);
@@ -473,4 +480,104 @@ test('Script Studio subtle breathes and rests the mouth through the silent hold'
     evaluateEpisodeAtFrame(subtle, holdStart + 45).actors[0].motion,
     compileEpisode(subtle)(holdStart + 45).actors[0].motion,
   );
+});
+
+test('Script Studio subtle reshapes speech auto-nods onto the groove curve', () => {
+  const fixture = studioFixture();
+  const text = 'Hello there. Next line.';
+  const subtle = createScriptEpisode({
+    ...fixture,
+    settings: {...DEFAULT_SCRIPT_SETTINGS, text, motion: 'idle', camera: 'medium', reactivity: 'subtle', idleClip: 'imported'},
+  });
+  assert.deepEqual(subtle.shots[0].performances[0].reactivity.groove, {
+    speech: true, division: 'beat', amount: 0.45, phaseFrames: 0, roll: 0,
+  });
+  const sine = structuredClone(subtle);
+  delete sine.shots[0].performances[0].reactivity.groove;
+  const live = compileEpisode(subtle);
+  const symmetric = compileEpisode(sine);
+  const words = subtle.dialogue.captions.flatMap((caption) => caption.words);
+  const secondSentence = words.find((word) => word.text === 'Next');
+  assert.ok(secondSentence);
+  const start = secondSentence.startFrame;
+
+  assert.equal(live(0).actors[0].motion.grooveHead, 0);
+  assert.equal(live(0).actors[0].motion.grooveNeck, 0);
+  assert.equal(live(start - 1).actors[0].motion.grooveNeck, 0);
+
+  let headPeakFrame = start;
+  let headPeak = 0;
+  let neckPeakFrame = start;
+  let neckPeak = 0;
+  let rebound = 0;
+  let happyPeak = 0;
+  for (let frame = start; frame < start + 24; frame += 1) {
+    const actor = live(frame).actors[0];
+    const head = actor.motion.grooveHead;
+    const neck = actor.motion.grooveNeck;
+    if (head > headPeak) {
+      headPeak = head;
+      headPeakFrame = frame;
+    }
+    if (neck > neckPeak) {
+      neckPeak = neck;
+      neckPeakFrame = frame;
+    }
+    rebound = Math.min(rebound, head);
+    const happy = actor.expressions.happy ?? 0;
+    happyPeak = Math.max(happyPeak, happy);
+    close(happy, symmetric(frame).actors[0].expressions.happy ?? 0);
+  }
+  assert.ok(headPeak > 0.2, `groove nod ${headPeak}`);
+  assert.ok(headPeakFrame > start && headPeakFrame <= start + 10, `groove peak ${headPeakFrame}`);
+  assert.equal(headPeakFrame - neckPeakFrame, 2);
+  assert.ok(rebound < 0, `groove rebound ${rebound}`);
+  assert.ok(happyPeak > 0.1, `nod face ${happyPeak}`);
+  assert.equal(live(headPeakFrame).actors[0].motion.beat, 'nod');
+  assert.equal(live(start + 24).actors[0].motion.grooveHead, 0);
+  assert.deepEqual(evaluateEpisodeAtFrame(subtle, headPeakFrame).actors[0].motion, live(headPeakFrame).actors[0].motion);
+});
+
+test('Script Studio speech groove adds no roll and scales down to zero', () => {
+  const fixture = studioFixture();
+  const text = 'Hello there. Next line.';
+  for (const reactivity of ['subtle', 'lively']) {
+    for (const reactivityAmount of [0, 1]) {
+      const episode = createScriptEpisode({
+        ...fixture,
+        settings: {...DEFAULT_SCRIPT_SETTINGS, text, motion: 'idle', camera: 'medium', reactivity, reactivityAmount, idleClip: 'imported'},
+      });
+      const bare = structuredClone(episode);
+      delete bare.shots[0].performances[0].reactivity.groove;
+      const live = compileEpisode(episode);
+      const plain = compileEpisode(bare);
+      for (let frame = 0; frame < 90; frame += 3) {
+        const actor = live(frame).actors[0];
+        const other = plain(frame).actors[0];
+        if (reactivityAmount === 0) {
+          assert.equal(actor.motion.nod, 0);
+          for (const bone of ['head', 'neck', 'chest', 'spine']) {
+            const a = actor.pose[bone]?.rotation ?? [0, 0, 0, 1];
+            const b = other.pose[bone]?.rotation ?? [0, 0, 0, 1];
+            a.forEach((value, index) => close(value, b[index]));
+          }
+        } else {
+          const groove = sampleGroove({
+            frame, fps: 30, groove: episode.shots[0].performances[0].reactivity.groove,
+            nodBeats: [{frame: 0, kind: 'nod', strength: 0.7, duration: 10}], lookActive: true,
+          });
+          assert.equal(groove.roll, 0);
+        }
+      }
+    }
+  }
+  const nodBeats = [{frame: 0, kind: 'nod', strength: 1, duration: 10}];
+  const rolled = (amount) => sampleGroove({frame: 7, fps: 30, groove: {speech: true, amount, roll: 1}, nodBeats}).roll;
+  assert.ok(rolled(1) > 0);
+  close(rolled(0.5), rolled(1) / 2);
+  assert.equal(rolled(0), 0);
+  const invalid = episode((value) => {
+    value.shots[0].performances[0].reactivity = {look: 'camera', groove: {speech: 'yes'}};
+  });
+  assert.throws(() => validateEpisode(invalid), /groove\.speech/);
 });

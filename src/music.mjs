@@ -189,6 +189,9 @@ export function sampleGroove({
   const lead = Math.max(1, Math.round(2 * fps / 30));
   const lag = Math.max(1, Math.round(fps / 30));
   const cap = (lookActive ? MUSIC_LIFE.headNodDegreesLook : MUSIC_LIFE.headNodDegreesFree) * DEG * amount;
+  if (groove.speech && !musicHere) {
+    return sampleSpeechGroove({frame, groove, source, intensityCues, amount, lead, lag, cap});
+  }
   let headSum = 0;
   let neckSum = 0;
   let chestSum = 0;
@@ -228,6 +231,51 @@ export function sampleGroove({
     roll, shoulderPitch,
     head: headUnit,
     neck: neckUnit,
+    lands,
+  };
+}
+
+/**
+ * Speech nods begin on the beat itself, so a line at frame 0 starts from rest
+ * and a later nod does not reach back into the previous sentence. The window
+ * follows the beat's own duration, and every output scales down to zero.
+ */
+function sampleSpeechGroove({frame, groove, source, intensityCues, amount, lead, lag, cap}) {
+  const phase = groove.phaseFrames ?? 0;
+  const rollGain = groove.roll ?? 0;
+  let headSum = 0;
+  let neckSum = 0;
+  let chestSum = 0;
+  let rollSum = 0;
+  const lands = [];
+  source.forEach((beat, index) => {
+    const window = clamp(Math.round((beat.duration ?? 12) * 1.5), 10, 48);
+    const start = beat.frame + phase;
+    const headStart = start + lead;
+    if (amount > 0) lands.push(Math.round(headStart + window * 0.35));
+    let gain = clamp01(beat.strength ?? 1);
+    const marked = cueStrength(beat.frame, intensityCues);
+    if (marked > 0) gain = clamp01(gain * (0.55 + 0.45 * marked));
+    const head = gain * grooveCurve((frame - headStart) / window);
+    headSum += head;
+    neckSum += gain * grooveCurve((frame - start) / window);
+    chestSum += -MUSIC_LIFE.chestCounter * gain * grooveCurve((frame - headStart - lag) / window);
+    rollSum += (index % 2 === 0 ? 1 : -1) * Math.max(0, head);
+  });
+  const headUnit = clamp(headSum, -0.2, 1.15);
+  const neckUnit = clamp(neckSum, -0.2, 1.15);
+  const headPitch = clamp(headUnit * cap, -0.2 * cap, cap);
+  const neckPitch = clamp(neckUnit * cap * MUSIC_LIFE.neckOfHead, -0.35 * cap, cap);
+  const chestPitch = chestSum * cap;
+  const roll = clamp(rollSum, -1, 1) * 2 * DEG * rollGain * amount;
+  const shoulderPitch = Math.max(0, headUnit) * MUSIC_LIFE.shoulderNodDegrees * DEG * amount;
+  return {
+    fromMusic: false,
+    speech: true,
+    headPitch, neckPitch, chestPitch, spinePitch: chestPitch * 0.45,
+    roll, shoulderPitch,
+    head: headUnit * amount,
+    neck: neckUnit * amount,
     lands,
   };
 }
@@ -703,7 +751,8 @@ export function validateLifeBlocks(value, path, shotDuration) {
   if (own(value, 'groove')) {
     const groove = value.groove;
     const item = `${path}.groove`;
-    plainObject(groove, item, ['division', 'amount', 'phaseFrames', 'roll', 'seed'], []);
+    plainObject(groove, item, ['division', 'amount', 'phaseFrames', 'roll', 'seed', 'speech'], []);
+    if (own(groove, 'speech')) bool(groove.speech, `${item}.speech`);
     if (own(groove, 'division') && !GROOVE_DIVISIONS.includes(groove.division)) fail(`${item}.division`, 'unsupported division');
     if (own(groove, 'amount')) finite(groove.amount, `${item}.amount`, 0, 1);
     if (own(groove, 'phaseFrames')) finite(groove.phaseFrames, `${item}.phaseFrames`, -3, 3, true);
