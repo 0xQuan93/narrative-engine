@@ -373,6 +373,9 @@ test('Script Studio still defaults to the clip and can opt into lively offsets',
   assert.deepEqual(lively.shots[0].performances[0].reactivity.face, {
     idleMouth: 0.018, breathMouth: true, mood: 'off', gestures: true,
   });
+  assert.deepEqual(lively.shots[0].performances[0].reactivity.groove, {
+    division: 'beat', amount: 0.375, phaseFrames: -1, roll: 0.1, seed: 1,
+  });
   assert.equal(lively.shots[0].performances[0].reactivity.armDelayFrames, undefined);
   const stillFrame = compileEpisode(still)(90);
   const liveFrame = compileEpisode(lively)(90);
@@ -390,6 +393,9 @@ test('Script Studio still defaults to the clip and can opt into lively offsets',
   assert.deepEqual(directed.shots[0].performances[0].reactivity.body, {breath: 0.55, sway: 0.18, seed: 1});
   assert.deepEqual(directed.shots[0].performances[0].reactivity.face, {
     idleMouth: 0.025, breathMouth: true, mood: 'off', gestures: true,
+  });
+  assert.deepEqual(directed.shots[0].performances[0].reactivity.groove, {
+    division: 'beat', amount: 0.45, phaseFrames: -1, roll: 0, seed: 1,
   });
   const push = directed.dialogue.captions.flatMap((caption) => caption.words)[12].endFrame + 6;
   assert.equal(directed.shots[0].performances[0].reactivity.beats[0].frame, push);
@@ -472,5 +478,55 @@ test('Script Studio subtle breathes and rests the mouth through the silent hold'
   assert.deepEqual(
     evaluateEpisodeAtFrame(subtle, holdStart + 45).actors[0].motion,
     compileEpisode(subtle)(holdStart + 45).actors[0].motion,
+  );
+});
+
+test('Script Studio subtle reshapes speech auto-nods onto the groove curve', () => {
+  const fixture = studioFixture();
+  const text = 'Hello there. Next line.';
+  const subtle = createScriptEpisode({
+    ...fixture,
+    settings: {...DEFAULT_SCRIPT_SETTINGS, text, motion: 'idle', camera: 'medium', reactivity: 'subtle', idleClip: 'imported'},
+  });
+  assert.deepEqual(subtle.shots[0].performances[0].reactivity.groove, {
+    division: 'beat', amount: 0.45, phaseFrames: -1, roll: 0, seed: 1,
+  });
+  const sine = structuredClone(subtle);
+  delete sine.shots[0].performances[0].reactivity.groove;
+  const words = subtle.dialogue.captions.flatMap((caption) => caption.words);
+  const secondSentence = words.find((word) => word.text === 'Next');
+  assert.ok(secondSentence);
+  const start = secondSentence.startFrame;
+  let sinePeakFrame = start;
+  let sinePeak = -1;
+  let groovePeakFrame = start;
+  let groovePeak = -1;
+  let neckAtLand = 0;
+  for (let frame = start; frame < start + 24; frame += 1) {
+    const symmetric = evaluateEpisodeAtFrame(sine, frame).actors[0];
+    const live = evaluateEpisodeAtFrame(subtle, frame).actors[0];
+    const sineNod = symmetric.motion?.nod ?? 0;
+    const liveNod = live.motion?.nod ?? 0;
+    if (sineNod > sinePeak) {
+      sinePeak = sineNod;
+      sinePeakFrame = frame;
+    }
+    if (liveNod > groovePeak) {
+      groovePeak = liveNod;
+      groovePeakFrame = frame;
+    }
+  }
+  neckAtLand = evaluateEpisodeAtFrame(subtle, groovePeakFrame).actors[0].motion?.grooveNeck ?? 0;
+  const neckEarlier = evaluateEpisodeAtFrame(subtle, Math.max(start, groovePeakFrame - 2)).actors[0].motion?.grooveNeck ?? 0;
+  assert.ok(sinePeak > 0.5, `sine nod ${sinePeak}`);
+  assert.ok(groovePeak > 0.2, `groove nod ${groovePeak}`);
+  assert.ok(Math.abs(groovePeakFrame - start) <= 2, `groove lands near beat ${groovePeakFrame}`);
+  assert.ok(groovePeakFrame < sinePeakFrame - 3, `groove lands earlier than sine (${groovePeakFrame} vs ${sinePeakFrame})`);
+  assert.ok(neckAtLand > 0.15, `neck at land ${neckAtLand}`);
+  assert.ok(neckEarlier >= neckAtLand - 1e-9, `neck leads or matches at land-2 (${neckEarlier} vs ${neckAtLand})`);
+  assert.equal(evaluateEpisodeAtFrame(subtle, start + 2).actors[0].motion.beat, 'nod');
+  assert.deepEqual(
+    evaluateEpisodeAtFrame(subtle, start + 2).actors[0].motion,
+    compileEpisode(subtle)(start + 2).actors[0].motion,
   );
 });

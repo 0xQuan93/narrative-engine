@@ -820,8 +820,10 @@ export function reactivityPreset(mode = 'off', amount = 1) {
   // Eyes, breath, and a resting mouth keep the pad after a short line alive.
   // Still omits the block entirely. Subtle blinks only; lively adds a soft
   // saccade scaled with amount. Set saccade explicitly so omitting it does
-  // not pick up MUSIC_LIFE's 0.5 default. Face keeps speech gesture accents
-  // (`gestures: true`) and leaves section mood for episode JSON / music cuts.
+  // not pick up MUSIC_LIFE's 0.5 default. Groove reshapes dialogue auto-nods
+  // on the asymmetric curve without needing a music block (division `beat`).
+  // Face keeps speech gesture accents (`gestures: true`) and leaves section
+  // mood for episode JSON / music cuts.
   const lively = mode === 'lively';
   const eyes = lively
     ? {blinkRate: 16, saccade: scale(0.4), seed: 1}
@@ -843,6 +845,13 @@ export function reactivityPreset(mode = 'off', amount = 1) {
       breathMouth: true,
       mood: 'off',
       gestures: true,
+    },
+    groove: {
+      division: 'beat',
+      amount: scale(lively ? 0.75 : 0.45),
+      phaseFrames: -1,
+      roll: scale(lively ? 0.2 : 0),
+      seed: 1,
     },
   };
 }
