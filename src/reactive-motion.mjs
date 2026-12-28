@@ -599,12 +599,15 @@ export function applyReactivity(input) {
     .filter((cue) => cue.frame >= shotStart && cue.frame < shotEnd);
   const faceCues = intensityCues.length ? intensityCues : musicIntensity;
   let groove = null;
+  let speechFaceNod = 0;
   if (reactivity.groove) {
     groove = sampleGroove({
       frame, fps, groove: reactivity.groove, musicBeats, intensityCues,
       nodBeats: beats.filter((beat) => beat.kind === 'nod'),
       lookActive: reactivity.look === 'camera' || reactivity.look === 'interest',
     });
+    // Speech groove replaces only the body motion; the face keeps its nod accent.
+    if (groove.speech) speechFaceNod = beatLevels(frame, beats).nod;
     if (!groove.fromMusic) beats = beats.filter((beat) => beat.kind !== 'nod');
   }
   const levels = beatLevels(frame, beats);
@@ -682,7 +685,7 @@ export function applyReactivity(input) {
   const moodOn = reactivity.face && (reactivity.face.mood ?? 'sections') !== 'off';
   const gestures = gestureFaceScale(reactivity);
   if (expressionWeight > 0 && gestures > 0) {
-    if (!moodOn) addExpression(outExpressions, 'happy', gestures * expressionWeight * 0.45 * levels.nod);
+    if (!moodOn) addExpression(outExpressions, 'happy', gestures * expressionWeight * 0.45 * (groove?.speech ? speechFaceNod : levels.nod));
     const pointDriven = armWeight > 0 ? levels.point : 0;
     addExpression(outExpressions, 'surprised', gestures * expressionWeight * 0.55 * Math.max(pointDriven, punch));
     addExpression(outExpressions, 'relaxed', gestures * expressionWeight * 0.35 * levels.lean);
@@ -820,8 +823,8 @@ export function reactivityPreset(mode = 'off', amount = 1) {
   // Eyes, breath, and a resting mouth keep the pad after a short line alive.
   // Still omits the block entirely. Subtle blinks only; lively adds a soft
   // saccade scaled with amount. Set saccade explicitly so omitting it does
-  // not pick up MUSIC_LIFE's 0.5 default. Groove reshapes dialogue auto-nods
-  // on the asymmetric curve without needing a music block (division `beat`).
+  // not pick up MUSIC_LIFE's 0.5 default. Speech groove reshapes dialogue
+  // auto-nods on the asymmetric curve, starting on the sentence, with no roll.
   // Face keeps speech gesture accents (`gestures: true`) and leaves section
   // mood for episode JSON / music cuts.
   const lively = mode === 'lively';
@@ -847,11 +850,11 @@ export function reactivityPreset(mode = 'off', amount = 1) {
       gestures: true,
     },
     groove: {
+      speech: true,
       division: 'beat',
       amount: scale(lively ? 0.75 : 0.45),
-      phaseFrames: -1,
-      roll: scale(lively ? 0.2 : 0),
-      seed: 1,
+      phaseFrames: 0,
+      roll: 0,
     },
   };
 }
