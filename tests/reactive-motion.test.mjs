@@ -398,6 +398,9 @@ test('Script Studio still defaults to the clip and can opt into lively offsets',
   assert.deepEqual(directed.shots[0].performances[0].reactivity.groove, {
     speech: true, division: 'beat', amount: 0.45, phaseFrames: 0, roll: 0,
   });
+  assert.deepEqual(directed.shots[0].camera.follow, {target: 'head', lagFrames: 4, amount: 0.75, margin: 0.12});
+  assert.deepEqual(directed.shots[0].performances[0].reactivity.roll, {scale: 0.25, maxDegrees: 4});
+  assert.equal(directed.shots[0].performances[0].reactivity.liftDegrees, 6);
   const push = directed.dialogue.captions.flatMap((caption) => caption.words)[12].endFrame + 6;
   assert.equal(directed.shots[0].performances[0].reactivity.beats[0].frame, push);
   assert.equal(directed.shots[0].performances[0].reactivity.beats[0].kind, 'point');

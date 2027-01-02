@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createScriptEpisode, DEFAULT_SCRIPT_SETTINGS, validateScriptSettings } from '../src/script-project.mjs';
-import { compileEpisode, evaluateLoopingPose } from '../src/episode.mjs';
+import { createScriptEpisode, DEFAULT_SCRIPT_SETTINGS, validateScriptSettings, CLOSE_UP_FOLLOW, CLOSE_UP_ROLL, CLOSE_UP_LIFT_DEGREES, CLOSE_UP_PITCH_DEGREES } from '../src/script-project.mjs';
+import { compileEpisode, evaluateLoopingPose, evaluateEpisodeAtFrame } from '../src/episode.mjs';
 import { neutralIdleSequence } from '../src/neutral-idle.mjs';
+import { eulerYXZ } from '../src/reactive-motion.mjs';
 
 const imported = (settings) => ({...settings, idleClip: 'imported'});
 
@@ -223,4 +224,83 @@ test('imported idle eases a spike without pinning steps at 2°', () => {
   );
   assert.ok(gestureStep > 15, `wave step ${gestureStep}`);
   assert.throws(() => validateScriptSettings({...settings, idleCalm: 'no'}), /Idle calm/);
+});
+
+test('Script Studio close-ups get the ECU follow recipe; medium stays untouched', () => {
+  const fixture = studioFixture();
+  fixture.baseEpisode.shots = fixture.baseEpisode.shots.map((shot, index) => ({
+    ...shot,
+    camera: {...shot.camera, position: [index, 1.4, 3 - index * 0.4], fov: [38, 30, 25][index]},
+  }));
+  const text = 'Hello there.';
+  const stillClose = createScriptEpisode({
+    ...fixture,
+    settings: {...DEFAULT_SCRIPT_SETTINGS, text, motion: 'idle', camera: 'close', reactivity: 'off', idleClip: 'imported'},
+  });
+  assert.deepEqual(stillClose.shots[0].camera.follow, CLOSE_UP_FOLLOW);
+  assert.equal(stillClose.shots[0].camera.pitchDegrees, CLOSE_UP_PITCH_DEGREES);
+  assert.equal(stillClose.shots[0].performances[0].reactivity, undefined);
+
+  const subtleClose = createScriptEpisode({
+    ...fixture,
+    settings: {...DEFAULT_SCRIPT_SETTINGS, text, motion: 'idle', camera: 'close', reactivity: 'subtle', idleClip: 'imported'},
+  });
+  assert.deepEqual(subtleClose.shots[0].camera.follow, CLOSE_UP_FOLLOW);
+  assert.equal(subtleClose.shots[0].camera.pitchDegrees, undefined);
+  assert.deepEqual(subtleClose.shots[0].performances[0].reactivity.roll, CLOSE_UP_ROLL);
+  assert.equal(subtleClose.shots[0].performances[0].reactivity.liftDegrees, CLOSE_UP_LIFT_DEGREES);
+
+  const source1 = createScriptEpisode({
+    ...fixture,
+    settings: {...DEFAULT_SCRIPT_SETTINGS, text, motion: 'idle', camera: 'close', reactivity: 'lively', idleClip: 'imported', sourceVrm: '1'},
+  });
+  assert.equal(source1.shots[0].performances[0].reactivity.liftDegrees, -CLOSE_UP_LIFT_DEGREES);
+
+  const medium = createScriptEpisode({
+    ...fixture,
+    settings: {...DEFAULT_SCRIPT_SETTINGS, text, motion: 'idle', camera: 'medium', reactivity: 'subtle', idleClip: 'imported'},
+  });
+  assert.equal(medium.shots[0].camera.follow, undefined);
+  assert.equal(medium.shots[0].camera.pitchDegrees, undefined);
+  assert.equal(medium.shots[0].performances[0].reactivity.roll, undefined);
+  assert.equal(medium.shots[0].performances[0].reactivity.liftDegrees, undefined);
+
+  const cuts = createScriptEpisode({
+    ...fixture,
+    settings: {...DEFAULT_SCRIPT_SETTINGS, text, motion: 'idle', camera: 'cuts', reactivity: 'subtle', idleClip: 'imported'},
+    minimumSeconds: 8,
+  });
+  assert.equal(cuts.shots.length, 3);
+  assert.equal(cuts.shots[0].camera.follow, undefined);
+  assert.equal(cuts.shots[1].camera.follow, undefined);
+  assert.deepEqual(cuts.shots[2].camera.follow, CLOSE_UP_FOLLOW);
+  assert.deepEqual(cuts.shots[2].performances[0].reactivity.roll, CLOSE_UP_ROLL);
+  assert.equal(cuts.shots[0].performances[0].reactivity.liftDegrees, undefined);
+  assert.equal(cuts.shots[2].performances[0].reactivity.liftDegrees, CLOSE_UP_LIFT_DEGREES);
+
+  const storyboard = createScriptEpisode({
+    ...fixture,
+    settings: {
+      ...DEFAULT_SCRIPT_SETTINGS,
+      text: 'A first scene.\n\nA second scene.\n\nA final scene.',
+      motion: 'idle',
+      camera: 'storyboard',
+      shotCameras: ['wide', 'close', 'medium'],
+      reactivity: 'subtle',
+      idleClip: 'imported',
+    },
+  });
+  assert.equal(storyboard.shots[0].camera.follow, undefined);
+  assert.deepEqual(storyboard.shots[1].camera.follow, CLOSE_UP_FOLLOW);
+  assert.equal(storyboard.shots[2].camera.follow, undefined);
+  assert.equal(storyboard.shots[1].performances[0].reactivity.liftDegrees, CLOSE_UP_LIFT_DEGREES);
+  assert.equal(storyboard.shots[2].performances[0].reactivity.liftDegrees, undefined);
+
+  const pitched = evaluateEpisodeAtFrame(stillClose, 30);
+  assert.ok(pitched.camera.position[1] < stillClose.shots[0].camera.position[1] - 0.01);
+
+  const lifted = evaluateEpisodeAtFrame(subtleClose, 30).actors[0].pose;
+  const flat = evaluateEpisodeAtFrame(medium, 30).actors[0].pose;
+  assert.ok(eulerYXZ(lifted.head.rotation).pitch < eulerYXZ(flat.head.rotation).pitch - 0.02);
+  assert.deepEqual(evaluateEpisodeAtFrame(subtleClose, 30), compileEpisode(subtleClose)(30));
 });

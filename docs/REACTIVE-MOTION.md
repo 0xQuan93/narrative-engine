@@ -204,7 +204,7 @@ If a tuft is upright with springs off, the VRM authored that bone upright. These
 
 ### Camera, for authors
 
-This pass does not add a cut planner or a new Script Studio camera. For a music close-up, keep the lens mostly still: head-and-shoulders around 22–28° FOV for the groove, 18–22° for a few bars of the hook, and a wider frame on a drop. Cut on a downbeat, or one frame before it, at a phrase boundary (every 2–8 bars), and change angle by at least 30° between cuts. On the hook close-up, set `camera.follow` and `reactivity.roll` to `{ "scale": 0.25, "maxDegrees": 4 }`, and leave `face.gestures` off so section mood is the only face. Decide the close-ups before adding moves. Depth of field, when you want it, stays on the eyes via `depth-studio`.
+Script Studio close-ups already apply the hook ECU follow / roll / lift recipe on that shot (Still uses lens pitch instead of lift). For a hand-authored music close-up, keep the lens mostly still: head-and-shoulders around 22–28° FOV for the groove, 18–22° for a few bars of the hook, and a wider frame on a drop. Cut on a downbeat, or one frame before it, at a phrase boundary (every 2–8 bars), and change angle by at least 30° between cuts. On the hook close-up, set `camera.follow` and `reactivity.roll` to `{ "scale": 0.25, "maxDegrees": 4 }`, and leave `face.gestures` off so section mood is the only face. Decide the close-ups before adding moves. Depth of field, when you want it, stays on the eyes via `depth-studio`.
 
 ### What is still out of reach
 

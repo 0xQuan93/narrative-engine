@@ -10,6 +10,12 @@ export const DEFAULT_SCRIPT_SETTINGS = Object.freeze({
   format: 'landscape', revealWordIndex: null, shotCameras: [],
   reactivity: 'off', reactivityAmount: 1, idleCalm: true, idleClip: 'neutral', sourceVrm: '0',
 });
+
+/** Hook ECU recipe for Script Studio close shots. Medium/wide stay untouched. */
+export const CLOSE_UP_FOLLOW = Object.freeze({target: 'head', lagFrames: 4, amount: 0.75, margin: 0.12});
+export const CLOSE_UP_ROLL = Object.freeze({scale: 0.25, maxDegrees: 4});
+export const CLOSE_UP_LIFT_DEGREES = 6;
+export const CLOSE_UP_PITCH_DEGREES = 4;
 export function validateScriptSettings(value) {
   const required = ['text', 'wordsPerMinute', 'mouthStrength', 'motion', 'camera'];
   const keys = Object.keys(DEFAULT_SCRIPT_SETTINGS);
@@ -85,14 +91,17 @@ export function createScriptEpisode({ baseEpisode, wave, idle, settings, minimum
     cuts.push(durationFrames);
   }
   let revealFrame = null;
+  const closeShots = new Set();
   const shots = cuts.slice(0, -1).map((startFrame, index) => {
     const count = cuts[index + 1] - startFrame;
     const shotCamera = settings.camera === 'storyboard' ? (settings.shotCameras?.[index] ?? ['wide', 'medium', 'close'][index % 3]) : null;
     const cameraIndex = settings.camera === 'medium' || shotCamera === 'medium' ? 1
       : ['close', 'directed'].includes(settings.camera) || shotCamera === 'close' ? 2 : settings.camera === 'cuts' ? index : 0;
-    return { id: `script-shot-${index + 1}`, startFrame, durationFrames: count, camera: cameras[cameraIndex], performances: [{ actorId: actor.id,
+    const shot = { id: `script-shot-${index + 1}`, startFrame, durationFrames: count, camera: cameras[cameraIndex], performances: [{ actorId: actor.id,
       sequence: { duration: count / fps, keyframes: Array.from({ length: count + 1 }, (_, f) => ({ time: f / fps, pose: sample(startFrame + f), easing: 'linear' })) },
     }] };
+    if (cameraIndex === 2) closeShots.add(shot);
+    return shot;
   });
   if (settings.camera === 'directed') {
     const words = dialogue.captions.flatMap((caption) => caption.words);
@@ -133,6 +142,25 @@ export function createScriptEpisode({ baseEpisode, wave, idle, settings, minimum
           ...(beats.length ? { beats } : {}),
         };
       }
+    }
+  }
+  // Close-ups get the documented ECU framing: head follow, and for reactive
+  // takes the Neutral Idle fringe lift plus a tame roll. Still uses a lens
+  // pitch instead, because it writes no reactivity block. Medium/wide stay put.
+  const liftSign = (settings.sourceVrm ?? '0') === '1' ? -1 : 1;
+  for (const shot of closeShots) {
+    shot.camera.follow = {...CLOSE_UP_FOLLOW};
+    if (preset) {
+      for (const performance of shot.performances) {
+        if (!performance.reactivity) continue;
+        performance.reactivity = {
+          ...performance.reactivity,
+          roll: {...CLOSE_UP_ROLL},
+          liftDegrees: CLOSE_UP_LIFT_DEGREES * liftSign,
+        };
+      }
+    } else {
+      shot.camera.pitchDegrees = CLOSE_UP_PITCH_DEGREES;
     }
   }
   const episode = { schema: 'narrative-episode/0.1', fps, durationFrames, actors: [structuredClone(actor)], shots, dialogue };
